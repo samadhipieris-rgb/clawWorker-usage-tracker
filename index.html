@@ -1,0 +1,788 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>ClawWorker — Usage & Cost Analytics (Prototype)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+<style>
+:root{
+  --bg:#0b0d10;
+  --panel:#15181d;
+  --panel-2:#1c2026;
+  --line:#262b33;
+  --text:#e6e9ee;
+  --muted:#8a93a0;
+  --accent:#6ea8ff;
+  --accent-2:#9b87ff;
+  --green:#3ddc84;
+  --red:#ff6b6b;
+  --amber:#ffb84d;
+  --pink:#ff7ab6;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;font-size:14px}
+a{color:var(--accent);text-decoration:none}
+
+/* Layout */
+.app{display:grid;grid-template-columns:240px 1fr;min-height:100vh}
+.sidebar{background:#0e1115;border-right:1px solid var(--line);padding:16px 12px;display:flex;flex-direction:column;gap:6px}
+.brand{display:flex;align-items:center;gap:8px;padding:6px 8px 16px}
+.brand-logo{width:28px;height:28px;border-radius:6px;background:linear-gradient(135deg,#6ea8ff,#9b87ff);display:flex;align-items:center;justify-content:center;font-weight:700;color:#0b0d10}
+.brand-name{font-weight:600}
+.alpha{font-size:10px;background:#1f2a3a;color:#9bbcff;padding:2px 6px;border-radius:4px;margin-left:6px}
+.team-select{background:var(--panel);border:1px solid var(--line);color:var(--text);padding:8px 10px;border-radius:8px;width:100%;margin-bottom:12px}
+.nav-item{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:8px;color:#c8cdd5;cursor:pointer}
+.nav-item:hover{background:var(--panel)}
+.nav-item.active{background:var(--panel);color:#fff}
+.nav-icon{width:16px;height:16px;display:inline-block;opacity:.8}
+
+.main{padding:22px 28px 60px}
+.topbar{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:18px;flex-wrap:wrap}
+.title{font-size:22px;font-weight:600}
+.subtitle{color:var(--muted);font-size:13px;margin-top:4px}
+
+/* Filter bar */
+.filter-bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px}
+.chip{background:var(--panel-2);border:1px solid var(--line);color:#c8cdd5;padding:7px 12px;border-radius:999px;font-size:12.5px;cursor:pointer;user-select:none}
+.chip:hover{border-color:#3a4150}
+.chip.active{background:#22324a;border-color:#3d5a83;color:#cfe2ff}
+.filter-sep{width:1px;height:22px;background:var(--line);margin:0 4px}
+.filter-label{color:var(--muted);font-size:12px;margin-right:4px}
+.btn{background:var(--panel-2);border:1px solid var(--line);color:#e6e9ee;padding:8px 12px;border-radius:8px;cursor:pointer;font-size:12.5px;display:inline-flex;align-items:center;gap:6px}
+.btn:hover{border-color:#3a4150}
+.btn.primary{background:linear-gradient(135deg,#3a6cd1,#6c4cd8);border:none}
+.btn.primary:hover{filter:brightness(1.08)}
+
+/* KPI grid */
+.kpi-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin:18px 0}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;position:relative}
+.kpi .label{display:flex;justify-content:space-between;align-items:center;color:var(--muted);font-size:11.5px;letter-spacing:.5px;text-transform:uppercase}
+.kpi .value{font-size:26px;font-weight:600;margin-top:6px}
+.kpi .delta{font-size:12px;margin-top:6px}
+.delta.up{color:var(--red)}
+.delta.down{color:var(--green)}
+.delta.flat{color:var(--muted)}
+.kpi .footnote{font-size:11.5px;color:var(--muted);margin-top:8px}
+.info-icon{width:14px;height:14px;border-radius:50%;background:#2c3340;color:#aab2bf;display:inline-flex;align-items:center;justify-content:center;font-size:10px;cursor:help;border:1px solid #3a4150}
+.tooltip{position:absolute;top:calc(100% + 6px);right:0;background:#0a0c10;border:1px solid #2a3140;color:#dde2ea;font-size:12px;padding:10px 12px;border-radius:8px;width:300px;display:none;z-index:50;line-height:1.45;box-shadow:0 8px 24px rgba(0,0,0,.4)}
+.kpi .info-icon:hover + .tooltip,.tooltip:hover{display:block}
+
+/* Section card */
+.section{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px;margin-top:18px}
+.section-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
+.section-title{font-weight:600;font-size:15px}
+.section-sub{color:var(--muted);font-size:12.5px;margin-top:2px}
+
+/* Two-col */
+.two-col{display:grid;grid-template-columns:2fr 1fr;gap:14px}
+@media(max-width:1100px){.two-col{grid-template-columns:1fr}}
+
+/* Tables */
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{text-align:left;color:var(--muted);font-weight:500;font-size:11.5px;letter-spacing:.5px;text-transform:uppercase;padding:10px 8px;border-bottom:1px solid var(--line)}
+td{padding:11px 8px;border-bottom:1px solid #1d2128}
+tr:hover td{background:#171a20}
+.rank-cell{display:flex;align-items:center;gap:10px}
+.rank-num{width:22px;height:22px;border-radius:50%;background:#22272f;display:inline-flex;align-items:center;justify-content:center;font-size:11px;color:#cfd5e0;font-weight:600}
+.rank-num.gold{background:linear-gradient(135deg,#f1c861,#caa137);color:#1a1a1a}
+.rank-num.silver{background:linear-gradient(135deg,#cfd6e0,#9aa3b3);color:#1a1a1a}
+.rank-num.bronze{background:linear-gradient(135deg,#cf975a,#9c6f3d);color:#1a1a1a}
+.avatar{width:26px;height:26px;border-radius:50%;background:#2a3140;display:inline-flex;align-items:center;justify-content:center;color:#cfd5e0;font-size:11px;font-weight:600}
+.bar{height:6px;background:#222730;border-radius:3px;overflow:hidden;margin-top:5px}
+.bar > span{display:block;height:100%;border-radius:3px;background:linear-gradient(90deg,#6ea8ff,#9b87ff)}
+.tag{font-size:10.5px;padding:2px 8px;border-radius:999px;border:1px solid var(--line);color:#cfd5e0;display:inline-block}
+.tag.green{background:rgba(61,220,132,.12);border-color:rgba(61,220,132,.35);color:#7ce6a7}
+.tag.amber{background:rgba(255,184,77,.12);border-color:rgba(255,184,77,.35);color:#ffd28a}
+.tag.red{background:rgba(255,107,107,.12);border-color:rgba(255,107,107,.35);color:#ff9a9a}
+
+/* Budget bar */
+.budget{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.budget-track{flex:1;height:14px;background:#1a1f27;border-radius:7px;overflow:hidden;position:relative;min-width:240px}
+.budget-fill{height:100%;background:linear-gradient(90deg,#3ddc84,#ffb84d 70%,#ff6b6b);border-radius:7px}
+.budget-cap{position:absolute;top:-3px;width:2px;height:20px;background:#fff;opacity:.5}
+.budget-meta{display:flex;gap:18px;font-size:12.5px;color:var(--muted)}
+.budget-meta b{color:var(--text)}
+
+/* Methodology pill section */
+.method{background:#10141a;border:1px dashed #2c3340;border-radius:10px;padding:14px 16px;color:#c5cdd9;font-size:13px;line-height:1.55}
+.method b{color:#fff}
+.method code{background:#1d232b;padding:1px 6px;border-radius:4px;font-size:12px}
+
+/* Tabs */
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:14px}
+.tab{padding:8px 14px;font-size:13px;color:var(--muted);cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px}
+.tab.active{color:#fff;border-bottom-color:var(--accent)}
+
+/* Footer note */
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin-top:8px}
+.legend .dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;vertical-align:middle}
+
+/* Schedule modal-like card */
+.schedule-card{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.schedule-card .field{display:flex;flex-direction:column;gap:6px}
+.schedule-card label{font-size:12px;color:var(--muted)}
+.schedule-card input,.schedule-card select{background:var(--panel-2);border:1px solid var(--line);color:#e6e9ee;padding:9px 10px;border-radius:8px;font-size:13px}
+
+.role-banner{background:linear-gradient(90deg,rgba(110,168,255,.12),rgba(155,135,255,.12));border:1px solid rgba(110,168,255,.25);padding:10px 14px;border-radius:10px;display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;font-size:12.5px}
+.role-banner b{color:#cfe2ff}
+.role-switch{display:flex;gap:6px}
+.role-switch .chip{font-size:11.5px;padding:5px 10px}
+
+.callout{font-size:12px;color:var(--muted);margin-top:6px}
+
+.canvas-wrap{position:relative;height:280px}
+.small-canvas{position:relative;height:230px}
+
+.kbd{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11px;background:#10131a;border:1px solid #262b33;padding:1px 6px;border-radius:4px;color:#aab2bf}
+</style>
+</head>
+<body>
+<div class="app">
+  <!-- SIDEBAR -->
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-logo">CW</div>
+      <div>
+        <div class="brand-name">ClawWorker</div>
+      </div>
+      <span class="alpha">ALPHA</span>
+    </div>
+    <select class="team-select"><option>Samadhi Pieris's Team</option><option>Org-wide (all teams)</option></select>
+    <div class="nav-item"><span class="nav-icon">⌂</span> Codimite</div>
+    <div class="nav-item active"><span class="nav-icon">▦</span> Dashboard</div>
+    <div class="nav-item"><span class="nav-icon">◆</span> Agents</div>
+    <div class="nav-item"><span class="nav-icon">▢</span> Team Skills</div>
+    <div class="nav-item"><span class="nav-icon">↔</span> Linked Agents</div>
+    <div class="nav-item"><span class="nav-icon">◍</span> Members</div>
+    <div class="nav-item"><span class="nav-icon">⌗</span> Team Map</div>
+    <div class="nav-item"><span class="nav-icon">⚙</span> Team Settings</div>
+    <div class="nav-item"><span class="nav-icon">✉</span> Feedback</div>
+    <div class="nav-item"><span class="nav-icon">↧</span> Install App</div>
+  </aside>
+
+  <!-- MAIN -->
+  <main class="main">
+    <div class="topbar">
+      <div>
+        <div class="title">Usage &amp; Cost Analytics</div>
+        <div class="subtitle">Transparent view of how ClawWorker is used and what it costs — designed for executives and admins.</div>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="btn" onclick="alert('PDF Executive Summary will be generated.\\n\\nIncludes: KPI snapshot, top users, model mix, cost trend, budget status, anomalies.')">⤓ Export PDF</button>
+        <button class="btn" onclick="document.getElementById('schedule').scrollIntoView({behavior:'smooth'})">⏰ Schedule report</button>
+        <button class="btn primary">↻ Refresh</button>
+      </div>
+    </div>
+
+    <!-- ROLE BANNER -->
+    <div class="role-banner">
+      <div>Viewing as <b id="roleName">Org Admin</b> <span id="roleScope" style="color:var(--muted)">— see all teams, members, agents and costs across the organisation.</span></div>
+      <div class="role-switch">
+        <span class="chip" data-role="super">Super Admin</span>
+        <span class="chip active" data-role="org">Org Admin (CTO)</span>
+        <span class="chip" data-role="team">Team Admin</span>
+        <span class="chip" data-role="member">Member (My usage)</span>
+      </div>
+    </div>
+
+    <!-- FILTER BAR -->
+    <div class="filter-bar">
+      <span class="filter-label">TIME RANGE</span>
+      <span class="chip" data-range="today">Today</span>
+      <span class="chip" data-range="7">Last 7d</span>
+      <span class="chip active" data-range="30">Last 30d</span>
+      <span class="chip" data-range="90">Last 90d</span>
+      <span class="chip" data-range="mtd">MTD</span>
+      <span class="chip" data-range="qtd">QTD</span>
+      <span class="chip" data-range="ytd">YTD</span>
+      <span class="chip" data-range="custom">Custom…</span>
+      <span class="filter-sep"></span>
+      <span class="filter-label">COMPARE</span>
+      <span class="chip active">vs previous period</span>
+      <span class="chip">vs same period last year</span>
+      <span class="filter-sep"></span>
+      <span class="filter-label">PROVIDER</span>
+      <span class="chip active">All providers</span>
+      <span class="chip">Google Gemini</span>
+      <span class="chip">OpenRouter</span>
+      <span class="chip">Anthropic</span>
+      <span class="chip">Vertex</span>
+      <span class="filter-sep"></span>
+      <span class="filter-label">GROUP BY</span>
+      <select class="team-select" style="width:auto;margin:0;padding:6px 10px"><option>User</option><option>Team</option><option>Agent</option><option>Model</option><option>Provider</option><option>Channel</option></select>
+    </div>
+
+    <!-- KPI -->
+    <div class="kpi-grid">
+      <div class="kpi">
+        <div class="label">EST. TOTAL COST <span class="info-icon">i</span></div>
+        <div class="tooltip">
+          <b>How is cost calculated?</b><br>
+          Cost = Σ(prompt_tokens × prompt_rate) + Σ(completion_tokens × completion_rate) + tool fees, summed per LLM provider rate card.<br><br>
+          Rates pulled from <code>provider_rates</code> table, refreshed daily. Cached prompt tokens are billed at the provider's cache-read price (typically 10–25% of full).
+        </div>
+        <div class="value">$109.29</div>
+        <div class="delta up">▲ 41.2% vs prev 30d</div>
+        <div class="footnote">Projected month-end: <b>$132.40</b></div>
+      </div>
+      <div class="kpi">
+        <div class="label">TOTAL TOKENS <span class="info-icon">i</span></div>
+        <div class="tooltip">
+          <b>Total tokens</b> = prompt + completion tokens across every model call.<br><br>
+          Excludes background heartbeat polls. Cache reads are counted but priced separately.
+        </div>
+        <div class="value">119.6M</div>
+        <div class="delta up">▲ 28.8%</div>
+        <div class="footnote">Prompt 118.4M · Completion 513.1K</div>
+      </div>
+      <div class="kpi">
+        <div class="label">API CALLS <span class="info-icon">i</span></div>
+        <div class="tooltip"><b>API calls</b> = each request sent to an LLM provider, including retries. Tool calls counted separately.</div>
+        <div class="value">2,985</div>
+        <div class="delta up">▲ 12.4%</div>
+        <div class="footnote">Tool calls: 2,712</div>
+      </div>
+      <div class="kpi">
+        <div class="label">ACTIVE USERS <span class="info-icon">i</span></div>
+        <div class="tooltip"><b>Active user</b> = sent at least one message OR triggered at least one agent run in the period.</div>
+        <div class="value">14 / 22</div>
+        <div class="delta down">▲ 2 vs prev period</div>
+        <div class="footnote">Adoption: 64%</div>
+      </div>
+    </div>
+
+    <!-- USAGE MODE SPLIT (the cron-fairness fix) -->
+    <div class="section">
+      <div class="section-head">
+        <div>
+          <div class="section-title">How the usage breaks down by trigger</div>
+          <div class="section-sub">A user with 100 cron jobs is not the same as a user with 100 interactive messages — we separate them so rankings stay fair.</div>
+        </div>
+      </div>
+      <table>
+        <thead><tr><th>Trigger type</th><th>Description</th><th>Calls</th><th>Tokens</th><th>Cost</th><th>Counts toward engagement?</th></tr></thead>
+        <tbody>
+          <tr><td><b>Interactive</b></td><td>Direct user messages (web, telegram, slack, CLI)</td><td>612</td><td>14.3M</td><td>$11.84</td><td><span class="tag green">Yes</span></td></tr>
+          <tr><td><b>Scheduled</b></td><td>Cron jobs &amp; recurring tasks</td><td>1,840</td><td>78.1M</td><td><b>$71.20</b></td><td><span class="tag amber">No</span></td></tr>
+          <tr><td><b>Workflow</b></td><td>Multi-step automation chains</td><td>312</td><td>18.0M</td><td>$16.40</td><td><span class="tag amber">No</span></td></tr>
+          <tr><td><b>Event-triggered</b></td><td>Webhooks (e.g. new Jira ticket)</td><td>140</td><td>6.4M</td><td>$5.92</td><td><span class="tag amber">No</span></td></tr>
+          <tr><td><b>Background</b></td><td>Deep-research / indexing</td><td>81</td><td>2.8M</td><td>$3.93</td><td><span class="tag amber">No</span></td></tr>
+        </tbody>
+      </table>
+      <div class="callout" style="margin-top:8px">Only interactive activity counts toward each member's <b>engagement score</b>. Cron and workflow costs are still counted in <b>cost</b> — they’re real money — but they don’t inflate someone’s personal "AI usage" ranking.</div>
+    </div>
+
+    <!-- THREE-HEADLINE LEADERBOARD -->
+    <div class="section">
+      <div class="section-head">
+        <div>
+          <div class="section-title">Three-number leaderboard — members</div>
+          <div class="section-sub">Cost · Volume · Engagement, side-by-side, so leadership never collapses the picture into one biased dimension.</div>
+        </div>
+        <div class="tabs" style="border-bottom:none;margin:0">
+          <span class="tab active">Rank by engagement</span>
+          <span class="tab">Rank by cost</span>
+          <span class="tab">Rank by volume</span>
+        </div>
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th>#</th><th>User</th><th>Team</th>
+            <th>Cost (USD)</th><th>Volume (tokens)</th><th>Engagement score</th>
+            <th>Interactive msgs</th><th>Workflows</th><th>Agents</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td><span class="rank-num gold">1</span></td><td><span class="rank-cell"><span class="avatar">SP</span> Samadhi Pieris</span></td><td>Engineering</td><td>$58.10</td><td>61.4M</td><td><b>312</b></td><td>240</td><td>4</td><td>5</td></tr>
+          <tr><td><span class="rank-num silver">2</span></td><td><span class="rank-cell"><span class="avatar">SD</span> Savina De Silva</span></td><td>Engineering</td><td>$22.84</td><td>21.2M</td><td><b>184</b></td><td>140</td><td>3</td><td>3</td></tr>
+          <tr><td><span class="rank-num bronze">3</span></td><td><span class="rank-cell"><span class="avatar">RJ</span> Ravi Jayasinghe</span></td><td>HR</td><td>$11.40</td><td>11.0M</td><td><b>96</b></td><td>72</td><td>2</td><td>2</td></tr>
+          <tr><td><span class="rank-num">4</span></td><td><span class="rank-cell"><span class="avatar">NF</span> Nimal Fernando</span></td><td>Operations</td><td>$7.95</td><td>8.4M</td><td><b>74</b></td><td>60</td><td>1</td><td>1</td></tr>
+          <tr><td><span class="rank-num">5</span></td><td><span class="rank-cell"><span class="avatar">AP</span> Asha Perera</span></td><td>Sales</td><td>$5.12</td><td>5.0M</td><td><b>52</b></td><td>40</td><td>1</td><td>1</td></tr>
+        </tbody>
+      </table>
+      <div class="callout" style="margin-top:8px"><b>Engagement score</b> = (interactive msgs × 1) + (workflows × 5) + (agents owned × 10) + (sessions × 0.5). Cron-fired calls are deliberately excluded.</div>
+    </div>
+
+    <!-- TEAMS RANKING (CEO ASKED FOR THIS) -->
+    <div class="section">
+      <div class="section-head">
+        <div>
+          <div class="section-title">Cross-team ranking</div>
+          <div class="section-sub">Which department is leaning hardest on AI — and is it the one driving cost?</div>
+        </div>
+        <div class="tabs" style="border-bottom:none;margin:0">
+          <span class="tab active">By cost</span>
+          <span class="tab">By engagement</span>
+          <span class="tab">By active members</span>
+        </div>
+      </div>
+      <table>
+        <thead><tr><th>#</th><th>Team</th><th>Members</th><th>Active</th><th>Agents</th><th>Cost</th><th>Engagement</th><th>Δ MoM</th></tr></thead>
+        <tbody>
+          <tr><td><span class="rank-num gold">1</span></td><td><b>Engineering</b></td><td>9</td><td>8</td><td>11</td><td>$80.94</td><td><b>496</b></td><td><span class="tag amber">+44%</span></td></tr>
+          <tr><td><span class="rank-num silver">2</span></td><td><b>HR</b></td><td>5</td><td>3</td><td>3</td><td>$14.84</td><td><b>118</b></td><td><span class="tag amber">+22%</span></td></tr>
+          <tr><td><span class="rank-num bronze">3</span></td><td><b>Operations</b></td><td>4</td><td>2</td><td>2</td><td>$8.45</td><td><b>74</b></td><td><span class="tag green">−8%</span></td></tr>
+          <tr><td><span class="rank-num">4</span></td><td><b>Sales</b></td><td>4</td><td>1</td><td>1</td><td>$5.06</td><td><b>52</b></td><td><span class="tag red">+210%</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- BUDGET STATUS -->
+    <div class="section">
+      <div class="section-head">
+        <div>
+          <div class="section-title">Budget &amp; spend pacing</div>
+          <div class="section-sub">Set a monthly cap and we'll alert admins as you approach it.</div>
+        </div>
+        <button class="btn">Edit budget</button>
+      </div>
+      <div class="budget">
+        <div style="min-width:160px"><div style="font-size:13px;color:var(--muted)">April 2026 spend</div><div style="font-size:18px;font-weight:600">$109.29 <span style="color:var(--muted);font-size:13px;font-weight:400">of $200.00</span></div></div>
+        <div class="budget-track">
+          <div class="budget-fill" style="width:54.6%"></div>
+          <div class="budget-cap" style="left:75%" title="Warning threshold 75%"></div>
+          <div class="budget-cap" style="left:90%" title="Critical 90%"></div>
+        </div>
+        <div class="budget-meta"><div>Pace <b>97%</b> of budget</div><div>Forecast <b>$132.40</b></div><div>Days left <b>2</b></div></div>
+      </div>
+      <div class="legend"><span><span class="dot" style="background:#3ddc84"></span>Healthy &lt;75%</span><span><span class="dot" style="background:#ffb84d"></span>Warning 75–90%</span><span><span class="dot" style="background:#ff6b6b"></span>Critical &gt;90%</span></div>
+    </div>
+
+    <!-- PROVIDER PROFILES -->
+    <div class="section">
+      <div class="section-head">
+        <div>
+          <div class="section-title">Provider profiles — cost &amp; usage by named connection</div>
+          <div class="section-sub">A "profile" is a named, scoped credential (like Portkey virtual keys). Two profiles can hit the same provider but with different keys, scopes and budgets — and analytics tracks each separately.</div>
+        </div>
+        <div class="tabs" style="border-bottom:none;margin:0">
+          <span class="tab active">This month</span>
+          <span class="tab">Last 30d</span>
+          <span class="tab">All time</span>
+        </div>
+      </div>
+      <table>
+        <thead><tr><th>Profile</th><th>Provider</th><th>Models in use</th><th>Calls</th><th>Tokens</th><th>Cost</th><th>Budget</th><th>Δ vs prev</th></tr></thead>
+        <tbody>
+          <tr>
+            <td><b>Codimite-Gemini-Prod</b><div class="callout">direct API</div></td>
+            <td>Google Gemini</td>
+            <td>gemini-3.1-pro, gemini-3-flash</td>
+            <td>2,612</td><td>118.2M</td><td><b>$102.14</b></td>
+            <td>$150 / mo · 68%</td>
+            <td><span class="tag amber">+38%</span></td>
+          </tr>
+          <tr>
+            <td><b>Codimite-OpenRouter-Pilot</b><div class="callout">aggregator</div></td>
+            <td>OpenRouter</td>
+            <td>claude-opus-4.6, kimi-k2, qwen-3</td>
+            <td>248</td><td>1.1M</td><td><b>$5.92</b></td>
+            <td>$30 / mo · 20%</td>
+            <td><span class="tag green">new</span></td>
+          </tr>
+          <tr>
+            <td><b>Codimite-Anthropic-Direct</b><div class="callout">direct API</div></td>
+            <td>Anthropic</td>
+            <td>claude-opus-4.6</td>
+            <td>118</td><td>0.3M</td><td><b>$1.18</b></td>
+            <td>no cap</td>
+            <td><span class="tag green">−12%</span></td>
+          </tr>
+          <tr>
+            <td><b>Codimite-Vertex-Embed</b><div class="callout">cloud platform</div></td>
+            <td>Vertex AI</td>
+            <td>text-embedding-005</td>
+            <td>7</td><td>0.05M</td><td><b>$0.05</b></td>
+            <td>$10 / mo · 1%</td>
+            <td><span class="tag green">flat</span></td>
+          </tr>
+        </tbody>
+      </table>
+      <div class="callout" style="margin-top:10px">Click any provider row to filter the entire dashboard to that provider — useful for negotiating rates or comparing aggregator vs direct API performance.</div>
+    </div>
+
+    <!-- MONTHLY SUMMARY -->
+    <div class="section">
+      <div class="section-head">
+        <div>
+          <div class="section-title">Monthly cost summary</div>
+          <div class="section-sub">Last 6 months side-by-side — for board decks and finance reviews.</div>
+        </div>
+        <button class="btn">Export this table</button>
+      </div>
+      <table>
+        <thead><tr><th>Month</th><th>API Calls</th><th>Tokens</th><th>Active users</th><th>Cost</th><th>Top provider</th><th>Top user</th><th>Δ MoM</th></tr></thead>
+        <tbody>
+          <tr><td><b>April 2026</b> (MTD)</td><td>2,985</td><td>119.6M</td><td>14</td><td><b>$109.29</b></td><td>Gemini (93%)</td><td>Samadhi</td><td><span class="tag amber">+41%</span></td></tr>
+          <tr><td>March 2026</td><td>2,411</td><td>92.8M</td><td>11</td><td>$77.41</td><td>Gemini (88%)</td><td>Samadhi</td><td><span class="tag amber">+22%</span></td></tr>
+          <tr><td>February 2026</td><td>1,950</td><td>76.0M</td><td>9</td><td>$63.42</td><td>Gemini (84%)</td><td>Savina</td><td><span class="tag amber">+18%</span></td></tr>
+          <tr><td>January 2026</td><td>1,610</td><td>64.1M</td><td>9</td><td>$53.78</td><td>Gemini (82%)</td><td>Savina</td><td><span class="tag green">−4%</span></td></tr>
+          <tr><td>December 2025</td><td>1,720</td><td>67.3M</td><td>8</td><td>$56.10</td><td>Gemini (80%)</td><td>Samadhi</td><td><span class="tag amber">+8%</span></td></tr>
+          <tr><td>November 2025</td><td>1,480</td><td>62.0M</td><td>7</td><td>$51.95</td><td>Gemini (78%)</td><td>Samadhi</td><td>—</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- TREND + RANKING -->
+    <div class="two-col">
+      <div class="section">
+        <div class="section-head">
+          <div>
+            <div class="section-title">Cost &amp; usage trend</div>
+            <div class="section-sub">Daily cost stacked by model. Hover to see exact figures.</div>
+          </div>
+          <div class="tabs" style="border-bottom:none;margin:0">
+            <span class="tab active" data-metric="cost">Cost ($)</span>
+            <span class="tab" data-metric="tokens">Tokens</span>
+            <span class="tab" data-metric="calls">API calls</span>
+          </div>
+        </div>
+        <div class="canvas-wrap"><canvas id="trendChart"></canvas></div>
+      </div>
+
+      <div class="section">
+        <div class="section-head">
+          <div>
+            <div class="section-title">Top users — leaderboard</div>
+            <div class="section-sub">Ranked by est. cost in the selected period.</div>
+          </div>
+          <div class="tabs" style="border-bottom:none;margin:0">
+            <span class="tab active">By cost</span>
+            <span class="tab">By tokens</span>
+          </div>
+        </div>
+        <table>
+          <thead><tr><th>#</th><th>User</th><th>Cost</th><th>Δ</th></tr></thead>
+          <tbody>
+            <tr><td><span class="rank-num gold">1</span></td><td><span class="rank-cell"><span class="avatar">SP</span> Samadhi Pieris</span></td><td>$58.10</td><td><span class="tag amber">+62%</span></td></tr>
+            <tr><td><span class="rank-num silver">2</span></td><td><span class="rank-cell"><span class="avatar">SD</span> Savina De Silva</span></td><td>$22.84</td><td><span class="tag green">−8%</span></td></tr>
+            <tr><td><span class="rank-num bronze">3</span></td><td><span class="rank-cell"><span class="avatar">RJ</span> Ravi Jayasinghe</span></td><td>$11.40</td><td><span class="tag amber">+14%</span></td></tr>
+            <tr><td><span class="rank-num">4</span></td><td><span class="rank-cell"><span class="avatar">NF</span> Nimal Fernando</span></td><td>$7.95</td><td><span class="tag green">flat</span></td></tr>
+            <tr><td><span class="rank-num">5</span></td><td><span class="rank-cell"><span class="avatar">AP</span> Asha Perera</span></td><td>$5.12</td><td><span class="tag red">+210%</span></td></tr>
+            <tr><td><span class="rank-num">6</span></td><td><span class="rank-cell"><span class="avatar">DK</span> Dilini Karunaratne</span></td><td>$2.88</td><td><span class="tag green">−22%</span></td></tr>
+          </tbody>
+        </table>
+        <div class="callout">Click a row to drill into that user's per-agent breakdown.</div>
+      </div>
+    </div>
+
+    <!-- MODEL & PROVIDER -->
+    <div class="two-col">
+      <div class="section">
+        <div class="section-head">
+          <div>
+            <div class="section-title">Cost by model</div>
+            <div class="section-sub">Where the money goes — useful for negotiating with providers.</div>
+          </div>
+        </div>
+        <div class="small-canvas"><canvas id="modelBar"></canvas></div>
+      </div>
+      <div class="section">
+        <div class="section-head">
+          <div>
+            <div class="section-title">Channel breakdown</div>
+            <div class="section-sub">How the team interacts with their agents.</div>
+          </div>
+        </div>
+        <div class="small-canvas"><canvas id="channelDoughnut"></canvas></div>
+      </div>
+    </div>
+
+    <!-- AGENT RANKING -->
+    <div class="section">
+      <div class="section-head">
+        <div>
+          <div class="section-title">Agent leaderboard</div>
+          <div class="section-sub">Which agents drive the most usage — and which sit idle.</div>
+        </div>
+        <div class="tabs" style="border-bottom:none;margin:0">
+          <span class="tab active">Top spenders</span>
+          <span class="tab">Most used</span>
+          <span class="tab">Idle (&gt;14d)</span>
+          <span class="tab">Slowest</span>
+        </div>
+      </div>
+      <table>
+        <thead><tr><th>#</th><th>Agent</th><th>Owner</th><th>Status</th><th>Calls</th><th>Tokens</th><th>Cost</th><th>Avg latency</th><th>Cost share</th></tr></thead>
+        <tbody>
+          <tr><td><span class="rank-num gold">1</span></td><td><b>sally</b><div class="callout">v0.9.6</div></td><td>Samadhi Pieris</td><td><span class="tag green">running</span></td><td>2,985</td><td>119.6M</td><td>$109.29</td><td>7.5s</td><td><div class="bar"><span style="width:100%"></span></div></td></tr>
+          <tr><td><span class="rank-num silver">2</span></td><td><b>finance-bot</b><div class="callout">v0.4.2</div></td><td>Savina De Silva</td><td><span class="tag green">running</span></td><td>740</td><td>18.2M</td><td>$14.85</td><td>3.1s</td><td><div class="bar"><span style="width:14%"></span></div></td></tr>
+          <tr><td><span class="rank-num bronze">3</span></td><td><b>hr-helper</b><div class="callout">v0.2.0</div></td><td>Ravi Jayasinghe</td><td><span class="tag amber">paused</span></td><td>312</td><td>4.8M</td><td>$3.92</td><td>2.6s</td><td><div class="bar"><span style="width:4%"></span></div></td></tr>
+          <tr><td><span class="rank-num">4</span></td><td><b>ops-watch</b><div class="callout">v0.1.4</div></td><td>Nimal Fernando</td><td><span class="tag red">stopped</span></td><td>0</td><td>0</td><td>$0.00</td><td>—</td><td><div class="bar"><span style="width:0%"></span></div></td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- DAILY BREAKDOWN -->
+    <div class="section">
+      <div class="section-head">
+        <div>
+          <div class="section-title">Daily breakdown — last 14 days</div>
+          <div class="section-sub">Drill-in detail with provider mix per day. Click a date to see the agent runs that produced it.</div>
+        </div>
+        <div class="tabs" style="border-bottom:none;margin:0">
+          <span class="tab active">Daily</span>
+          <span class="tab">Weekly</span>
+        </div>
+      </div>
+      <table>
+        <thead><tr><th>Date</th><th>Calls</th><th>Tokens</th><th>Cost</th><th>Gemini</th><th>OpenRouter</th><th>Anthropic</th><th>Top agent</th></tr></thead>
+        <tbody>
+          <tr><td>2026-04-29</td><td>410</td><td>14.5M</td><td><b>$10.83</b></td><td>$10.41</td><td>$0.32</td><td>$0.10</td><td>sally</td></tr>
+          <tr><td>2026-04-28</td><td>503</td><td>17.9M</td><td><b>$13.28</b></td><td>$12.40</td><td>$0.65</td><td>$0.23</td><td>sally</td></tr>
+          <tr><td>2026-04-27</td><td>372</td><td>13.4M</td><td><b>$10.22</b></td><td>$9.84</td><td>$0.27</td><td>$0.11</td><td>sally</td></tr>
+          <tr><td>2026-04-25</td><td>208</td><td>9.7M</td><td>$7.29</td><td>$6.95</td><td>$0.20</td><td>$0.14</td><td>finance-bot</td></tr>
+          <tr><td>2026-04-23</td><td>177</td><td>6.9M</td><td>$5.18</td><td>$4.91</td><td>$0.18</td><td>$0.09</td><td>sally</td></tr>
+          <tr><td>2026-04-21</td><td>250</td><td>11.2M</td><td>$8.03</td><td>$7.62</td><td>$0.31</td><td>$0.10</td><td>sally</td></tr>
+          <tr><td>2026-04-19</td><td>119</td><td>4.7M</td><td>$3.55</td><td>$3.36</td><td>$0.13</td><td>$0.06</td><td>sally</td></tr>
+          <tr><td>2026-04-17</td><td>71</td><td>3.0M</td><td>$2.27</td><td>$2.17</td><td>$0.07</td><td>$0.03</td><td>finance-bot</td></tr>
+          <tr><td>2026-04-15</td><td>112</td><td>4.4M</td><td>$3.31</td><td>$3.14</td><td>$0.12</td><td>$0.05</td><td>sally</td></tr>
+          <tr><td>2026-04-13</td><td>50</td><td>2.0M</td><td>$1.50</td><td>$1.43</td><td>$0.05</td><td>$0.02</td><td>hr-helper</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- ANOMALIES -->
+    <div class="section">
+      <div class="section-head">
+        <div>
+          <div class="section-title">Anomalies &amp; alerts</div>
+          <div class="section-sub">Auto-flagged spikes so leadership doesn't get cost surprises.</div>
+        </div>
+      </div>
+      <table>
+        <thead><tr><th>When</th><th>Severity</th><th>Subject</th><th>What happened</th><th>Action</th></tr></thead>
+        <tbody>
+          <tr><td>2026-04-27 14:08</td><td><span class="tag red">Critical</span></td><td>Agent "sally"</td><td>Cost up <b>+340%</b> over 1h baseline. gemini-3.1-pro-preview prompts grew 12×.</td><td><a href="#">Investigate</a></td></tr>
+          <tr><td>2026-04-25 09:22</td><td><span class="tag amber">Warning</span></td><td>User Asha Perera</td><td>+210% spend WoW after first agent created.</td><td><a href="#">Review</a></td></tr>
+          <tr><td>2026-04-22 03:11</td><td><span class="tag amber">Warning</span></td><td>Model gemini-3.1-pro-preview</td><td>Latency P95 23.3s — above 15s SLO.</td><td><a href="#">View latency</a></td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- METHODOLOGY -->
+    <div class="section">
+      <div class="section-head">
+        <div>
+          <div class="section-title">How we measure usage &amp; cost</div>
+          <div class="section-sub">Transparent methodology — the same numbers used in invoicing &amp; reports.</div>
+        </div>
+      </div>
+      <div class="method">
+        <p style="margin-top:0"><b>1. Token capture.</b> Every LLM request is logged with <code>model</code>, <code>provider</code>, <code>prompt_tokens</code>, <code>completion_tokens</code>, <code>cache_read_tokens</code>, <code>cache_write_tokens</code>, <code>tool_calls</code>, <code>latency_ms</code>, <code>user_id</code>, <code>agent_id</code>, <code>channel</code> and <code>session_id</code>.</p>
+        <p><b>2. Cost calculation.</b> <code>cost = Σ(prompt_tokens × prompt_rate) + Σ(completion_tokens × completion_rate) + Σ(cache_read_tokens × cache_read_rate)</code>. Rates come from the <code>provider_rates</code> reference table refreshed daily from each provider's official price list. All figures are <i>estimates</i> — final invoiced amount may vary &lt;1% due to provider rounding.</p>
+        <p><b>3. Aggregation.</b> Raw events roll up hourly → daily → monthly. Dashboards read from the daily roll-up for performance; drill-downs hit raw events.</p>
+        <p><b>4. Active user.</b> A user is "active" if they sent ≥1 message or triggered ≥1 agent run in the selected period. Heartbeat polls don't count.</p>
+        <p><b>5. Anomalies.</b> Each metric has a 14-day rolling baseline. We flag any 1h window that exceeds <b>μ + 3σ</b>. Severity escalates to Critical at <b>μ + 5σ</b>.</p>
+        <p style="margin-bottom:0"><b>6. Caveats.</b> Cached prompt tokens reduce true cost — we display them separately so you can see cache hit-rate. Tool execution time on the agent VM is not billed by token but counts toward latency.</p>
+      </div>
+    </div>
+
+    <!-- SCHEDULED REPORT -->
+    <div class="section" id="schedule">
+      <div class="section-head">
+        <div>
+          <div class="section-title">Schedule executive report</div>
+          <div class="section-sub">Auto-deliver a PDF summary to leadership — no one has to log in.</div>
+        </div>
+      </div>
+      <div class="schedule-card">
+        <div class="field"><label>Frequency</label><select><option>Weekly (Mondays 8am)</option><option>Bi-weekly</option><option>Monthly (1st)</option><option>Custom cron…</option></select></div>
+        <div class="field"><label>Format</label><select><option>PDF executive summary</option><option>PDF + raw CSV attachment</option></select></div>
+        <div class="field"><label>Recipients</label><input value="ceo@codimite.com, samadhi.pieris@codimite.com" /></div>
+        <div class="field"><label>Scope</label><select><option>This team</option><option>Whole organisation</option><option>All organisations (super admin)</option></select></div>
+        <div class="field"><label>Include sections</label>
+          <select multiple size="4" style="height:90px">
+            <option selected>KPI snapshot</option>
+            <option selected>Top users &amp; agents</option>
+            <option selected>Cost trend &amp; forecast</option>
+            <option selected>Anomalies</option>
+            <option>Per-team breakdown</option>
+            <option>Methodology appendix</option>
+          </select>
+        </div>
+        <div class="field"><label>Time zone</label><select><option>Asia/Colombo (+05:30)</option><option>UTC</option></select></div>
+        <div style="grid-column:1/-1;display:flex;gap:8px;justify-content:flex-end"><button class="btn">Send test now</button><button class="btn primary">Save schedule</button></div>
+      </div>
+    </div>
+
+    <!-- SUPER ADMIN VIEW (visual only) -->
+    <div class="section" id="superView" style="display:none">
+      <div class="section-head">
+        <div>
+          <div class="section-title">Cross-organisation view</div>
+          <div class="section-sub">For Codimite super admins — see every customer org at a glance.</div>
+        </div>
+      </div>
+      <table>
+        <thead><tr><th>Organisation</th><th>Teams</th><th>Active users</th><th>Tokens (30d)</th><th>Cost (30d)</th><th>Δ MoM</th><th>Health</th></tr></thead>
+        <tbody>
+          <tr><td><b>Codimite (internal)</b></td><td>3</td><td>22</td><td>119.6M</td><td>$109.29</td><td><span class="tag amber">+41%</span></td><td><span class="tag green">Healthy</span></td></tr>
+          <tr><td><b>Wayfair (pilot)</b></td><td>5</td><td>48</td><td>312.4M</td><td>$284.10</td><td><span class="tag amber">+22%</span></td><td><span class="tag green">Healthy</span></td></tr>
+          <tr><td><b>Acme Corp</b></td><td>2</td><td>11</td><td>21.7M</td><td>$18.30</td><td><span class="tag green">−3%</span></td><td><span class="tag amber">Low adoption</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div style="text-align:center;color:var(--muted);font-size:11.5px;margin-top:32px">
+      Prototype · ClawWorker Analytics v2 · April 2026 · numbers are illustrative
+    </div>
+  </main>
+</div>
+
+<script>
+// ----- ROLE TOGGLE -----
+const roleScopes = {
+  super: 'Super Admin (Codimite)',
+  org: 'Org Admin',
+  team: 'Team Admin',
+  member: 'Member (My usage)'
+};
+const roleDescriptions = {
+  super: '— pivot across every customer organisation; cross-org table appears below.',
+  org: '— see all teams, members, agents and costs across the organisation.',
+  team: '— scoped to your team only: members, team agents, team budget.',
+  member: '— your personal usage, cost contribution, agents and sessions.'
+};
+document.querySelectorAll('.role-switch .chip').forEach(c=>{
+  c.addEventListener('click',()=>{
+    document.querySelectorAll('.role-switch .chip').forEach(x=>x.classList.remove('active'));
+    c.classList.add('active');
+    const r=c.dataset.role;
+    document.getElementById('roleName').textContent=roleScopes[r];
+    document.getElementById('roleScope').textContent=roleDescriptions[r];
+    document.getElementById('superView').style.display = r==='super'?'block':'none';
+  });
+});
+
+// ----- FILTER CHIPS -----
+document.querySelectorAll('.filter-bar .chip').forEach(c=>{
+  c.addEventListener('click',()=>{
+    // only toggle within same group
+    const group=c.parentElement;
+    group.querySelectorAll('.chip').forEach(x=>x.classList.remove('active'));
+    c.classList.add('active');
+  });
+});
+
+// ----- CHARTS -----
+Chart.defaults.color = '#8a93a0';
+Chart.defaults.borderColor = '#262b33';
+Chart.defaults.font.family = '-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif';
+
+const days = ['04-01','04-03','04-05','04-07','04-09','04-11','04-13','04-15','04-17','04-19','04-21','04-23','04-25','04-27','04-29'];
+const trendData = {
+  cost: {
+    'gemini-3.1-pro-preview':[2.1,1.4,3.2,4.1,5.6,4.9,3.2,2.8,4.4,6.1,8.0,6.9,9.5,12.8,10.4],
+    'gemini-3-flash-preview':[0.4,0.3,0.6,0.7,1.1,0.9,0.5,0.4,0.6,0.9,1.3,1.0,1.5,2.1,1.6],
+    'claude-opus-4-6':[0.0,0.1,0.2,0.3,0.4,0.4,0.2,0.1,0.3,0.5,0.6,0.5,0.7,1.2,0.9],
+    'gemini-3.1-flash-lite-preview':[0.1,0.1,0.2,0.2,0.3,0.3,0.2,0.1,0.2,0.3,0.4,0.4,0.5,0.7,0.5]
+  },
+  tokens: {
+    'gemini-3.1-pro-preview':[3.1,2.4,4.5,5.7,7.8,6.9,4.4,4.0,6.3,8.5,11.2,9.7,13.4,17.9,14.5],
+    'gemini-3-flash-preview':[1.2,0.9,1.7,2.0,3.0,2.5,1.4,1.1,1.6,2.5,3.6,2.8,4.1,5.7,4.3],
+    'claude-opus-4-6':[0.1,0.2,0.4,0.6,0.8,0.7,0.4,0.3,0.5,0.9,1.1,0.9,1.3,2.1,1.6],
+    'gemini-3.1-flash-lite-preview':[0.3,0.3,0.5,0.6,0.8,0.7,0.5,0.4,0.6,0.9,1.2,1.0,1.5,2.0,1.5]
+  },
+  calls: {
+    'gemini-3.1-pro-preview':[20,15,30,40,55,48,30,28,42,60,80,68,95,128,103],
+    'gemini-3-flash-preview':[8,6,12,14,22,18,10,8,12,18,26,20,30,42,32],
+    'claude-opus-4-6':[1,2,4,6,8,7,4,3,5,9,11,9,13,21,16],
+    'gemini-3.1-flash-lite-preview':[3,3,5,6,8,7,5,4,6,9,12,10,15,20,15]
+  }
+};
+const colours = {
+  'gemini-3.1-pro-preview':'#ff6b6b',
+  'gemini-3-flash-preview':'#9b87ff',
+  'claude-opus-4-6':'#6ea8ff',
+  'gemini-3.1-flash-lite-preview':'#ffb84d'
+};
+
+let trendChart;
+function buildTrend(metric){
+  const d = trendData[metric];
+  const datasets = Object.keys(d).map(k=>({
+    label:k,
+    data:d[k],
+    backgroundColor:colours[k],
+    borderColor:colours[k],
+    borderWidth:0,
+    stack:'a',
+    barThickness:14
+  }));
+  if(trendChart) trendChart.destroy();
+  const ctx=document.getElementById('trendChart');
+  trendChart = new Chart(ctx,{
+    type:'bar',
+    data:{labels:days,datasets},
+    options:{
+      responsive:true,maintainAspectRatio:false,
+      plugins:{
+        legend:{position:'bottom',labels:{boxWidth:10,boxHeight:10,padding:14}},
+        tooltip:{
+          callbacks:{
+            label:(c)=>{
+              const unit = metric==='cost'?'$':metric==='tokens'?'M tok':' calls';
+              return `${c.dataset.label}: ${metric==='cost'?'$':''}${c.parsed.y.toFixed(metric==='cost'?2:1)}${metric!=='cost'?' '+unit:''}`;
+            }
+          }
+        }
+      },
+      scales:{
+        x:{stacked:true,grid:{display:false}},
+        y:{stacked:true,grid:{color:'#1d2128'},ticks:{callback:v=>metric==='cost'?'$'+v:v}}
+      }
+    }
+  });
+}
+buildTrend('cost');
+
+// trend tab switching
+document.querySelectorAll('[data-metric]').forEach(t=>{
+  t.addEventListener('click',()=>{
+    document.querySelectorAll('[data-metric]').forEach(x=>x.classList.remove('active'));
+    t.classList.add('active');
+    buildTrend(t.dataset.metric);
+  });
+});
+
+// model bar
+new Chart(document.getElementById('modelBar'),{
+  type:'bar',
+  data:{
+    labels:['gemini-3.1-pro-preview','claude-opus-4-6','gemini-3-flash-preview','gemini-3.1-flash-lite-preview','gemini-2.5-flash'],
+    datasets:[{
+      data:[95.97,7.16,6.17,0.00,0.00],
+      backgroundColor:['#ff6b6b','#6ea8ff','#9b87ff','#ffb84d','#3ddc84'],
+      borderRadius:4
+    }]
+  },
+  options:{
+    indexAxis:'y',
+    responsive:true,maintainAspectRatio:false,
+    plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>'$'+c.parsed.x.toFixed(2)}}},
+    scales:{x:{ticks:{callback:v=>'$'+v}},y:{grid:{display:false}}}
+  }
+});
+
+// channel doughnut
+new Chart(document.getElementById('channelDoughnut'),{
+  type:'doughnut',
+  data:{
+    labels:['Web UI','System','Telegram','CLI'],
+    datasets:[{
+      data:[77.3,21.8,19.6,0.975],
+      backgroundColor:['#ffb84d','#9b87ff','#ff7ab6','#6ea8ff'],
+      borderColor:'#15181d',borderWidth:2
+    }]
+  },
+  options:{
+    responsive:true,maintainAspectRatio:false,cutout:'62%',
+    plugins:{legend:{position:'right',labels:{boxWidth:10,padding:12}},tooltip:{callbacks:{label:c=>c.label+': '+c.parsed.toFixed(1)+'M tokens'}}}
+  }
+});
+</script>
+</body>
+</html>
